@@ -1,144 +1,162 @@
+Here's a **clean, modern, and well-structured refactor** of your `README.md`. It reflects the improvements from the refactored contract code (proper XLM transfer via SAC, better error handling, storage best practices, etc.).
+
+### Refactored `README.md`
+
+```markdown
 # Stellar Token Faucet
 
-A simple Soroban smart contract dApp that allows users to claim **1 XLM** from a faucet on Stellar Testnet.
+A simple Soroban smart contract that lets users claim **1 XLM** once per address on Stellar Testnet.
 
 ## Project Description
 
-This is a beginner-friendly dApp built on the Stellar blockchain using Soroban smart contracts. The Token Faucet allows users to claim exactly **1 XLM** one time per address from the faucet. It's designed as a learning project to understand Soroban contract development and Stellar blockchain basics.
+This beginner-friendly dApp demonstrates core Soroban concepts:
+- Writing secure Rust smart contracts
+- Persistent storage with `Map<Address, bool>`
+- User authentication (`require_auth()`)
+- Interacting with the **Stellar Asset Contract (SAC)** for native XLM transfers
 
-## Project Vision
-
-This project serves as a stepping stone for developers new to Soroban and Stellar development. It demonstrates:
-- How to write a Soroban smart contract in Rust
-- How to manage persistent storage (tracking claimed addresses)
-- How to handle user authentication in smart contracts
-- How to deploy and interact with contracts on Stellar Testnet
-
-The goal is to provide a minimal, working example that beginners can study, deploy, and extend.
+The faucet ensures each address can claim exactly **1 XLM (10,000,000 stroops)** only once, with claim status stored permanently on-chain.
 
 ## Features
 
-- **One-time claim**: Each address can only claim XLM once
-- **Simple**: No admin dashboard, no complex logic
-- **Beginner-friendly**: Clear, readable Rust code for Soroban
-- **On-chain tracking**: Claim status stored permanently on blockchain
+- One-time claim per address (enforced on-chain)
+- Secure XLM transfer using the official Stellar Asset Contract (SAC)
+- Clear error handling with custom error types
+- Storage TTL extension for reliability
+- Helper function to check faucet balance
 
 ## Contract Details
 
 - **Network**: Stellar Testnet
-- **Claim Amount**: 1 XLM (1,000,000 stroops)
-- **Limit**: 1 claim per address (tracked on-chain)
-- **Contract ID**: [CCNRXQFUOQMZBJ3YPQ2F4T6TESSQKFSJOAPMMMGG3P3PQ4F326B2LKCN](https://lab.stellar.org/r/testnet/contract/CCNRXQFUOQMZBJ3YPQ2F4T6TESSQKFSJOAPMMMGG3P3PQ4F326B2LKCN)
+- **Claim Amount**: 1 XLM
+- **Limit**: 1 claim per address
+- **Current Contract ID**: `CCNRXQFUOQMZBJ3YPQ2F4T6TESSQKFSJOAPMMMGG3P3PQ4F326B2LKCN`
 
 ## Project Structure
 
 ```
 .
 ├── contracts/
-│   └── token_faucet/       # Main faucet contract
+│   └── token_faucet/
 │       ├── src/
-│       │   └── lib.rs       # Contract code
+│       │   └── lib.rs          # Main contract logic
 │       ├── Cargo.toml
 │       └── Makefile
-├── Cargo.toml               # Workspace config
+├── Cargo.toml                     # Workspace configuration
 └── README.md
 ```
 
-## Setup & Build
+## Prerequisites
 
-### Prerequisites
-
-- Rust (latest stable)
+- Rust (stable)
 - Stellar CLI (`stellar`)
-- Docker (for WASM build)
+- `soroban` CLI (installed via `cargo install soroban-cli`)
+- Docker (for WASM builds, if using the Makefile)
 
-### Build Contract
+## Build & Deploy
+
+### 1. Build the Contract
 
 ```bash
 cd contracts/token_faucet
 make build
+# or
+cargo build --target wasm32v1-none --release
 ```
 
-This generates the WASM file at `target/wasm32v1-none/release/token_faucet.wasm`.
+The WASM file will be at `target/wasm32v1-none/release/token_faucet.wasm`.
 
-### Deploy to Testnet
+### 2. Deploy to Testnet
 
-1. Fund your deployer account on Stellar Testnet [Stellar Lab](https://laboratory.stellar.org)
-
-2. Deploy the contract:
 ```bash
 stellar contract deploy \
   --wasm target/wasm32v1-none/release/token_faucet.wasm \
-  --source <DEPLOYER_SECRET> \
+  --source <YOUR_DEPLOYER_SECRET_OR_ALIAS> \
   --network testnet
 ```
 
-3. Initialize the contract:
+Save the returned **Contract ID** (starts with `C...`).
+
+### 3. Initialize the Contract
+
 ```bash
 stellar contract invoke \
   --id <CONTRACT_ID> \
-  --source <DEPLOYER_SECRET> \
+  --source <DEPLOYER_SECRET_OR_ALIAS> \
   --network testnet \
   -- init
 ```
 
-4. Fund the contract with XLM for distribution:
+### 4. Fund the Faucet with XLM
+
+Send XLM **directly** to the contract address (not through a contract call):
+
 ```bash
-stellar contract invoke \
-  --id <CONTRACT_ID> \
-  --source <DEPLOYER_SECRET> \
-  --network testnet \
-  -- fund
+# Using Stellar CLI
+stellar account fund --destination <CONTRACT_ID> --amount 100 --network testnet
+
+# Or use Stellar Laboratory / Freighter wallet to send XLM to the contract's C... address
 ```
 
 ## Usage
 
 ### Check if an address has claimed
+
 ```bash
 stellar contract invoke \
   --id <CONTRACT_ID> \
-  --source <USER_SECRET> \
   --network testnet \
   -- has_claimed \
   --user <USER_ADDRESS>
 ```
 
-### Claim XLM
+### Claim 1 XLM
+
 ```bash
 stellar contract invoke \
   --id <CONTRACT_ID> \
-  --source <USER_SECRET> \
+  --source <USER_SECRET_OR_ALIAS> \
   --network testnet \
   -- claim \
   --user <USER_ADDRESS>
 ```
 
+### Check Faucet Balance (optional helper)
+
+```bash
+stellar contract invoke \
+  --id <CONTRACT_ID> \
+  --network testnet \
+  -- balance
+```
+
 ## Contract Functions
 
-| Function | Description |
-|----------|-------------|
-| `init()` | Initialize the contract (once) |
-| `claim(user)` | Claim 1 XLM (one time per address) |
-| `has_claimed(user)` | Check if address has already claimed |
+| Function       | Description                                      | Auth Required |
+|----------------|--------------------------------------------------|---------------|
+| `init()`       | Initialize the contract (call once)              | Deployer      |
+| `claim(user)`  | Claim 1 XLM (one time only per address)          | User          |
+| `has_claimed(user)` | Check claim status                           | No            |
+| `balance()`    | Return current XLM balance of the faucet         | No            |
 
 ## How It Works
 
-1. **Admin funds contract**: The deployer sends XLM to the contract address
-2. **User calls claim**: Contract verifies user hasn't claimed before
-3. **Transfer**: 1 XLM is transferred from contract to user
-4. **Record**: User address is marked as "claimed" permanently
+1. Deployer deploys and initializes the contract.
+2. Deployer (or anyone) funds the contract address with XLM.
+3. User calls `claim()` — the contract:
+   - Verifies the user hasn't claimed before
+   - Marks the address as claimed
+   - Transfers **1 XLM** from the contract to the user using the Native XLM Stellar Asset Contract (SAC)
+4. All claim records persist on-chain.
 
-## Future Scope
+## Development Notes
 
-Potential improvements for this project:
+- The native XLM address is obtained via:  
+  `soroban lab token id --asset native --network testnet`  
+  Update the constant in `lib.rs` if needed (it rarely changes).
 
-1. **Custom Token Faucet**: Instead of native XLM, create a custom Stellar token (Soroban Token) that users can claim
-2. **Admin Interface**: Add a simple frontend to let admin fund the faucet and monitor usage
-3. **Rate Limiting**: Add time-based limits (e.g., 1 claim per day per address)
-4. **Multiple Amounts**: Allow users to choose different claim amounts
-5. **Frontend dApp**: Build a simple web interface using React or plain HTML/JS for easier user interaction
-6. **Tokenomics**: Add a simple governance mechanism where token holders can vote on faucet parameters
+- Storage uses instance storage with TTL bumping for long-term persistence.
 
-## License
+- Custom errors provide clear feedback instead of generic panics.
 
-MIT
+
